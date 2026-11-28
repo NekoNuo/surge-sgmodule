@@ -1,5 +1,5 @@
 #!name=PixCake 10.x 解锁
-#!desc=v4 2026-11-29 02:32 · 像素蛋糕 10.x 解锁（适配 10.1.0+）
+#!desc=v5 2026-11-29 02:36 · 像素蛋糕 10.x 解锁（适配 10.1.0+）
 #!author=NekoNuo
 #!date=2026-11-29
 #!category=自建
@@ -11,20 +11,21 @@
 # v2 补 public_left_count_str，新增 project_list 响应改写
 # v3 修正 project_list 为 POST，加 Is-Origin / Fix-Free-Count:true
 # v4 兜底判断改为检查 data 是否有实际内容（空 data 会报错误码 7）
+# v5 回退 Fix-Free-Count（true 会让服务端跳过数据装配），仅设 Is-Origin
 
 [Script]
 # 用户信息：张数 / 会员 / 免费权益
-PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js?v=4
+PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js?v=5
 
-# 导出请求：置 Fix-Free-Count / Is-Origin，走不扣费分支
+# 导出请求：只置 Is-Origin（v5）
 # 注意是 POST，且带 multipart body
-PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=4
+PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=5
 
 # 项目列表响应：配额兜底
-PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js?v=4
+PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js?v=5
 
 # 导出上报：标记不计费
-PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=4
+PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=5
 
 [MITM]
 hostname = %APPEND% api.pixcakeai.com
