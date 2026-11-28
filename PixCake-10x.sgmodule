@@ -5,7 +5,11 @@
 #!category=自建
 
 [Script]
+# 用户信息：张数 / 会员 / 免费权益
 PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js
+
+# 导出上报：标记为不计费
+PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js
 
 [MITM]
 hostname = %APPEND% api.pixcakeai.com
