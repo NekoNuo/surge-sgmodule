@@ -1,8 +1,16 @@
 #!name=PixCake 10.x 解锁
-#!desc=像素蛋糕 10.x 会员、张数、水印解锁（适配 10.1.0+）
+#!desc=v4 2026-11-29 02:32 · 像素蛋糕 10.x 解锁（适配 10.1.0+）
 #!author=NekoNuo
 #!date=2026-11-29
 #!category=自建
+
+[General]
+# 版本锚点：模块列表显示的 desc 首行即版本号
+# 改动脚本时同步递增 v 号并更新 desc 时间，便于确认是否已拉到最新
+# v1 初始：user/info 改写
+# v2 补 public_left_count_str，新增 project_list 响应改写
+# v3 修正 project_list 为 POST，加 Is-Origin / Fix-Free-Count:true
+# v4 兜底判断改为检查 data 是否有实际内容（空 data 会报错误码 7）
 
 [Script]
 # 用户信息：张数 / 会员 / 免费权益
