@@ -6,17 +6,17 @@
 
 [Script]
 # 用户信息：张数 / 会员 / 免费权益
-PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js
+PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js?v=4
 
 # 导出请求：置 Fix-Free-Count / Is-Origin，走不扣费分支
 # 注意是 POST，且带 multipart body
-PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js
+PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=4
 
 # 项目列表响应：配额兜底
-PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js
+PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js?v=4
 
 # 导出上报：标记不计费
-PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js
+PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=4
 
 [MITM]
 hostname = %APPEND% api.pixcakeai.com
