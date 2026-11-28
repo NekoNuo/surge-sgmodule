@@ -4,34 +4,48 @@
  *
  * 目标接口：POST /v{1,2,3}/api/project/export/batch_post
  *
- * 依据 10.1.0-352 导出子进程日志：
- *   finish PayApi -> payImageEffect,
- *     noEffect:0, freeEffect:0, isFixFreeCount:0, paletteFullFree:0
+ * 依据 pix-worker（10.1.0-352）导出子进程内部逻辑：
  *
- * 客户端把这几个开关算好后通过请求头带给服务端：
- *   Export-Ids / Effect-Param / Effect-Param-Hash / Image-Type / Image-Format
- *   Fix-Free-Count / Is-Origin / Cake-Hash2-List / Cake-Hash4 / Cake-Hash5
+ *   finish PayApi -> payImageEffect, noEffect:%d, freeEffect:%d,
+ *                   isFixFreeCount:%d, paletteFullFree:%d
+ *   begin  PayApi -> handlePayApiForNotEffect      ← 不扣费分支
+ *          Is-Origin                               ← 该分支的判定依据
+ *   begin  PayApi -> payImageEffect                ← 扣费分支（走服务端）
  *
- * isFixFreeCount 对应 Fix-Free-Count，置 1 表示不计费。
+ * 也就是说 noEffect 为真时走本地不扣费分支，
+ * 否则走 payImageEffect 由服务端校验配额，配额为 0 就返回
+ *   code:14「套餐剩余张数不足」→ 导出失败 code:8
+ *
+ * 这里把 Is-Origin / Fix-Free-Count 一起置 1，
+ * 分别对应 noEffect 与 isFixFreeCount 两个开关。
  */
 
 (function () {
-  var headers = ($request.headers || {});
-  var TARGET = 'fix-free-count';
-  var found = false;
+  var headers = $request.headers || {};
 
-  // 大小写不敏感地查找已有键，避免产生重复头
+  // 需要置为 "1" 的头（小写 -> 规范写法）
+  var WANT = {
+    'is-origin': 'Is-Origin',
+    'fix-free-count': 'Fix-Free-Count'
+  };
+
+  // 先收集已存在的键（大小写不敏感），避免重复
+  var present = {};
   for (var k in headers) {
-    if (Object.prototype.hasOwnProperty.call(headers, k) &&
-        k.toLowerCase() === TARGET) {
-      headers[k] = '1';
-      found = true;
-      break;
+    if (Object.prototype.hasOwnProperty.call(headers, k)) {
+      present[k.toLowerCase()] = k;
     }
   }
 
-  if (!found) {
-    headers['Fix-Free-Count'] = '1';
+  for (var low in WANT) {
+    if (!Object.prototype.hasOwnProperty.call(WANT, low)) {
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(present, low)) {
+      headers[present[low]] = '1';
+    } else {
+      headers[WANT[low]] = '1';
+    }
   }
 
   $done({ headers: headers });
