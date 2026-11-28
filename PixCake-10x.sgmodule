@@ -1,0 +1,11 @@
+#!name=PixCake 10.x 解锁
+#!desc=像素蛋糕 10.x 会员、张数、水印解锁（适配 10.1.0+）
+#!author=NekoNuo
+#!date=2026-11-29
+#!category=自建
+
+[Script]
+PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js
+
+[MITM]
+hostname = %APPEND% api.pixcakeai.com
