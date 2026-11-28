@@ -54,6 +54,10 @@
   d.total_count_str = N;
   d.vip_end_time = FAR;
 
+  // 真实配额字段：导出预扣费校验读的是这两个
+  d.public_left_count_str = N;
+  d.mobile_left_count_str = N;
+
   // ── 10.x 新增的免费 Pro 权益字段 ──────────────────
   d.free_pro_end_time = FAR;
   d.free_pro_left_time = 315360000;
