@@ -1,109 +1,165 @@
 /*
- * PixCake 10.x 项目列表兜底
+ * PixCake 10.x 配额兜底（含 md5 同步）
  * Surge http-response 脚本
  *
  * 目标接口：POST /v7/api/app/project_list
- *   （是 POST，multipart/form-data，不是 GET）
  *
- * 实测三种响应形态（10.1.0-352）：
+ * 【关键机制】
+ *   客户端会校验：md5(响应body) === 响应头 Cake-Hash
+ *   因此改写 body 后，必须同步把响应头 Cake-Hash 改成新 body 的 md5，
+ *   否则报错误码 15「校验结果数据的md5失败」。
  *
- *   A. 配额耗尽、未加头  → 400  {"code":14,"message":"套餐剩余张数不足"}
- *   B. 加了 Fix-Free-Count:true → 200  {"code":0,"data":{}}   仅 35 字节
- *   C. 正常有配额        → 200  约 270KB 的项目与图片列表
+ * 【响应形态】
+ *   A. 配额充足 → 200，约 270KB，Cake-Code:0，带完整 project_list
+ *   B. 配额耗尽 → 400，{"code":14,"message":"套餐剩余张数不足"}
+ *   C. Fix-Free-Count:true → 200，{"code":0,"data":{}} 仅 35 字节
  *
- * 注意 B：code 为 0 但 data 是空对象，客户端会报
- *   错误码 7「API 请求失败」，因为拿不到项目数据。
- *
- * 所以不能只看 code，必须确认 data 有实际内容。
- * 判定为“有效”的标准：data 里至少有一个非空数组/对象字段。
- *
- * 策略：
- *   有效响应 → 原样放行，并写入持久化缓存
- *   无效响应 → 用缓存替换；无缓存则构造最小可用结构
+ * 【策略】
+ *   1) A 形态：缓存 body 与 headers，原样放行
+ *   2) B / C 形态：用缓存替换 body，并按新 body 重算 Cake-Hash
+ *   3) 无缓存：构造最小结构，同样重算 md5
  */
 
 (function () {
-  var KEY = 'PixCakeProjectListCache';
+  var CACHE_KEY = 'PixCakeProjectListCache';
   var body = $response.body;
+  var headers = $response.headers || {};
 
-  function safeParse(s) {
-    try {
-      return JSON.parse(s);
-    } catch (e) {
-      return null;
+  // ── MD5（内联，避免依赖外部文件）──────────────────────
+  function md5(s) {
+    function add32(a, b) { return (a + b) & 0xFFFFFFFF; }
+    function cmn(q, a, b, x, t) {
+      a = add32(add32(a, q), add32(x, t));
+      return add32((a << 0) | 0, b);
     }
+    function rot(a, s) { return (a << s) | (a >>> (32 - s)); }
+
+    // UTF-8 编码
+    var bytes = [], u = unescape(encodeURIComponent(s));
+    for (var i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i));
+
+    var n = bytes.length, bl = n * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    var lo = bl & 0xFFFFFFFF, hi = Math.floor(bl / 4294967296);
+    bytes.push(lo & 0xFF, (lo >>> 8) & 0xFF, (lo >>> 16) & 0xFF, (lo >>> 24) & 0xFF);
+    bytes.push(hi & 0xFF, (hi >>> 8) & 0xFF, (hi >>> 16) & 0xFF, (hi >>> 24) & 0xFF);
+
+    var S = [
+      7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+      5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+      4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+      6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+    ];
+    var K = [];
+    for (var k = 0; k < 64; k++) {
+      K[k] = Math.floor(Math.abs(Math.sin(k + 1)) * 4294967296) | 0;
+    }
+
+    var a0 = 0x67452301, b0 = 0xEFCDAB89, c0 = 0x98BADCFE, d0 = 0x10325476;
+
+    for (var off = 0; off < bytes.length; off += 64) {
+      var M = [];
+      for (var j = 0; j < 16; j++) {
+        M[j] = bytes[off + j * 4] | (bytes[off + j * 4 + 1] << 8) |
+               (bytes[off + j * 4 + 2] << 16) | (bytes[off + j * 4 + 3] << 24);
+      }
+      var A = a0, B = b0, C = c0, D = d0;
+
+      for (var r = 0; r < 64; r++) {
+        var F, g;
+        if (r < 16)      { F = (B & C) | (~B & D); g = r; }
+        else if (r < 32) { F = (D & B) | (~D & C); g = (5 * r + 1) % 16; }
+        else if (r < 48) { F = B ^ C ^ D;          g = (3 * r + 5) % 16; }
+        else             { F = C ^ (B | ~D);       g = (7 * r) % 16; }
+
+        F = (F + A + K[r] + M[g]) | 0;
+        A = D; D = C; C = B;
+        B = (B + rot(F, S[r])) | 0;
+      }
+      a0 = add32(a0, A); b0 = add32(b0, B);
+      c0 = add32(c0, C); d0 = add32(d0, D);
+    }
+
+    function hx(v) {
+      var s = '';
+      for (var i = 0; i < 4; i++) {
+        s += ((v >>> (i * 8)) & 0xFF).toString(16).padStart(2, '0');
+      }
+      return s;
+    }
+    return hx(a0) + hx(b0) + hx(c0) + hx(d0);
   }
 
-  // data 是否含有真实内容（空对象 / 全空数组都算空）
+  // ── 工具 ──────────────────────────────────────────────
+  function safeParse(s) {
+    try { return JSON.parse(s); } catch (e) { return null; }
+  }
+
   function hasPayload(data) {
-    if (!data || typeof data !== 'object') {
-      return false;
-    }
-    for (var k in data) {
-      if (!Object.prototype.hasOwnProperty.call(data, k)) {
-        continue;
-      }
-      var v = data[k];
+    if (!data || typeof data !== 'object') return false;
+    for (var kk in data) {
+      if (!Object.prototype.hasOwnProperty.call(data, kk)) continue;
+      var v = data[kk];
       if (Array.isArray(v)) {
-        if (v.length > 0) {
-          return true;
-        }
+        if (v.length > 0) return true;
       } else if (v && typeof v === 'object') {
-        if (Object.keys(v).length > 0) {
-          return true;
-        }
+        if (Object.keys(v).length > 0) return true;
       } else if (v !== null && v !== undefined && v !== '') {
-        // 字符串/数字字段也算内容，但纯配额字段不算
-        if (k.indexOf('count') === -1 && k.indexOf('total') === -1) {
-          return true;
-        }
+        if (kk.indexOf('count') === -1 && kk.indexOf('total') === -1) return true;
       }
     }
     return false;
   }
 
-  function setQuota(s) {
-    return s
-      .replace(/("public_left_count_str"\s*:\s*)"-?\d+"/g, '$1"99999"')
-      .replace(/("mobile_left_count_str"\s*:\s*)"-?\d+"/g, '$1"99999"');
+  function setHeader(hs, name, value) {
+    var low = name.toLowerCase(), hit = null;
+    for (var h in hs) {
+      if (Object.prototype.hasOwnProperty.call(hs, h) && h.toLowerCase() === low) {
+        hit = h; break;
+      }
+    }
+    hs[hit || name] = value;
   }
 
-  var obj = null;
-  if (typeof body === 'string' && body.length > 0) {
-    obj = safeParse(body);
+  // 把 body 和 headers 一起吐出去，md5 已同步
+  function emit(newBody) {
+    setHeader(headers, 'Cake-Hash', md5(newBody));
+    setHeader(headers, 'Content-Length', String(newBody.length));
+    $done({ body: newBody, headers: headers });
   }
 
+  // ── 主逻辑 ────────────────────────────────────────────
+  var obj = (typeof body === 'string' && body.length) ? safeParse(body) : null;
   var valid = !!(obj && obj.code === 0 && hasPayload(obj.data));
 
   if (valid) {
-    // 有效响应：缓存一份，原样放行
-    $persistentStore.write(body, KEY);
+    // A 形态：缓存并放行
+    $persistentStore.write(body, CACHE_KEY);
     $done({});
     return;
   }
 
-  // 无效响应：优先用缓存
-  var cached = $persistentStore.read(KEY);
-  if (cached && cached.length > 0) {
+  // B / C 形态：优先用缓存
+  var cached = $persistentStore.read(CACHE_KEY);
+  if (cached) {
     var c = safeParse(cached);
     if (c && c.code === 0 && hasPayload(c.data)) {
-      $done({ body: setQuota(cached) });
+      emit(cached);
       return;
     }
   }
 
-  // 无可用缓存：构造最小结构
-  $done({
-    body: JSON.stringify({
-      code: 0,
-      data: {
-        project_list: [],
-        list: [],
-        total: 0,
-        public_left_count_str: '99999',
-        mobile_left_count_str: '99999'
-      },
-      toast_type: 1
-    })
-  });
+  // 无缓存：构造最小结构
+  emit(JSON.stringify({
+    code: 0,
+    data: {
+      project_list: [],
+      list: [],
+      total: 0,
+      public_left_count_str: '99999',
+      mobile_left_count_str: '99999'
+    },
+    toast_type: 1
+  }));
 })();
