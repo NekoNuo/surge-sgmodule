@@ -1,5 +1,5 @@
 #!name=PixCake 10.x 解锁
-#!desc=v6 2026-11-29 16:12 · 像素蛋糕 10.x 解锁（适配 10.1.0+）
+#!desc=v7 2026-11-29 16:20 · 像素蛋糕 10.x 解锁（适配 10.1.0+）
 #!author=NekoNuo
 #!date=2026-11-29
 #!category=自建
@@ -7,26 +7,34 @@
 [General]
 # 版本锚点：模块列表显示的 desc 首行即版本号
 # 改动脚本时同步递增 v 号并更新 desc 时间，便于确认是否已拉到最新
-# v1 初始：user/info 改写
-# v2 补 public_left_count_str，新增 project_list 响应改写
-# v3 修正 project_list 为 POST，加 Is-Origin / Fix-Free-Count:true
-# v4 兜底判断改为检查 data 是否有实际内容（空 data 会报错误码 7）
-# v5 回退 Fix-Free-Count（true 会让服务端跳过数据装配），仅设 Is-Origin
-# v6 暂停 PixCake-Export，先用干净请求建立 270KB 真实缓存
+#
+# 结论汇总（10.1.0-352 实测）
+#   project_list 是 POST，配额校验看请求头 Fix-Free-Count / Is-Origin
+#   Fix-Free-Count:false 且配额为 0  → 400 code:14 套餐剩余张数不足
+#   Fix-Free-Count:true               → 200 但 data 为空，客户端报错 7
+#   改写响应体（伪造 data）            → 触发 md5 校验，客户端报错 15
+#     payImageEffect fail: 校验结果数据的md5失败
+#     md5 依据是响应头 Cake-Hash，服务端生成，客户端无法伪造
+#
+# 因此 v7 只保留 user/info 改写（管界面显示）。
+#   project_list 完全放行：不请求也不改响应，
+#   让服务端返回原样数据，避免触发 md5 校验。
+#   配额耗尽的账号仍需真实额度，或改用 socket 层方案（pixfree.py）。
 
 [Script]
 # 用户信息：张数 / 会员 / 免费权益
-PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js?v=6
+PixCake-UserInfo = type=http-response, pattern=^https?://api\.pixcakeai\.com/v1/api/app/user/info, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake.js?v=7
 
-# 导出请求：只置 Is-Origin（v5）
-# 注意是 POST，且带 multipart body
-# PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=6
-
-# 项目列表响应：配额兜底
-PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js?v=6
-
-# 导出上报：标记不计费
-PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=6
+# 以下三条已停用，保留作参考。启用前先确认不触发 md5 校验失败（错误码 15）。
+#
+# 导出请求头：Fix-Free-Count / Is-Origin
+# PixCake-Export = type=http-request, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=7
+#
+# 项目列表响应兜底（会改写 body，可能触发 md5 校验）
+# PixCake-Quota = type=http-response, pattern=^https?://api\.pixcakeai\.com/v7/api/app/project_list, requires-body=1, max-size=-1, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-quota.js?v=7
+#
+# 导出上报标记
+# PixCake-BatchPost = type=http-request, pattern=^https?://api\.pixcakeai\.com/v\d/api/project/export/batch_post, requires-body=0, max-size=0, script-path=https://raw.githubusercontent.com/NekoNuo/surge-sgmodule/main/scripts/pixcake-export.js?v=7
 
 [MITM]
 hostname = %APPEND% api.pixcakeai.com
