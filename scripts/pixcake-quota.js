@@ -122,9 +122,24 @@
     hs[hit || name] = value;
   }
 
-  // 把 body 和 headers 一起吐出去，md5 已同步
+  // 原响应里是否本来就有 Cake-Hash（只有带真实数据的响应才有）
+  function findHeader(hs, name) {
+    var low = name.toLowerCase();
+    for (var h in hs) {
+      if (Object.prototype.hasOwnProperty.call(hs, h) && h.toLowerCase() === low) return h;
+    }
+    return null;
+  }
+
+  var hasCakeHash = !!findHeader(headers, 'Cake-Hash');
+
+  // 把 body 吐出去。
+  // 若原响应带 Cake-Hash，说明客户端会校验，必须同步重算；
+  // 若原本没有，就不要新增，否则反而触发校验。
   function emit(newBody) {
-    setHeader(headers, 'Cake-Hash', md5(newBody));
+    if (hasCakeHash) {
+      setHeader(headers, 'Cake-Hash', md5(newBody));
+    }
     setHeader(headers, 'Content-Length', String(newBody.length));
     $done({ body: newBody, headers: headers });
   }

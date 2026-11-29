@@ -28,7 +28,7 @@
 
   var low = 'is-origin';
   var canon = 'Is-Origin';
-  var val = '1';
+  var val = "true";
 
   var found = null;
   for (var k in headers) {
